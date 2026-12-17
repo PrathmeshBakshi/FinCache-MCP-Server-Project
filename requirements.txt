@@ -2,3 +2,4 @@ sentence-transformers
 numpy
 fastapi 
 uvicorn
+mcp[cli]<2
