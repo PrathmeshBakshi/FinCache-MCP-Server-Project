@@ -244,4 +244,5 @@ Python, sentence-transformers, NumPy, FastAPI, Uvicorn, Pydantic, MCP Python SDK
 - How an embedding turns meaning into numbers, and why normalized vectors make cosine similarity a dot product
 - How an API request flows: routing, validation, handler, response
 - How MCP hosts, clients, servers and tools fit together, and why stdio servers must never print to stdout
-- Package structure, editable installs and why imports depend on where Python is started
+- Package structure, editable installs and why imports depend on where Python is started# fincache-mcp-server
+# MCP-Fincache-Server
