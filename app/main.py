@@ -1,11 +1,9 @@
 from fastapi import FastAPI
 from pydantic import BaseModel, Field
 
-from semantic_cache.cache import ask, cache
+from semantic_cache.cache import ask, cache_size, get_stats
 
 app = FastAPI(title="Fin Cache MCP")
-
-stats = {"hits": 0, "misses": 0}
 
 
 class AskRequest(BaseModel):
@@ -40,10 +38,6 @@ def health():
 @app.post("/ask", response_model=AskResponse)
 def ask_endpoint(req: AskRequest):
     status, answer, score, matched = ask(req.query)
-    if status == "HIT":
-        stats["hits"] += 1
-    else:
-        stats["misses"] += 1
     return AskResponse(
         status=status,
         answer=answer,
@@ -53,12 +47,13 @@ def ask_endpoint(req: AskRequest):
 
 
 @app.get("/stats", response_model=StatsResponse)
-def get_stats():
-    total = stats["hits"] + stats["misses"]
+def stats_endpoint():
+    hits, misses = get_stats()
+    total = hits + misses
     return StatsResponse(
-        hits=stats["hits"],
-        misses=stats["misses"],
+        hits=hits,
+        misses=misses,
         total=total,
-        hit_rate=round(stats["hits"] / total, 4) if total else 0.0,
-        cached_items=len(cache),
+        hit_rate=round(hits / total, 4) if total else 0.0,
+        cached_items=cache_size(),
     )

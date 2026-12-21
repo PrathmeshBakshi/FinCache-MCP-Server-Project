@@ -3,3 +3,4 @@ numpy
 fastapi 
 uvicorn
 mcp[cli]<2
+redis

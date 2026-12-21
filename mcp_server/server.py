@@ -1,6 +1,6 @@
 from mcp.server.fastmcp import FastMCP
 
-from semantic_cache.cache import ask, cache
+from semantic_cache.cache import ask, cache_size
 
 mcp = FastMCP("Fin Cache")
 
@@ -25,7 +25,7 @@ def semantic_cache_ask(query: str) -> dict:
 @mcp.tool()
 def cache_info() -> dict:
     """Return how many answers are currently stored in the cache."""
-    return {"cached_items": len(cache)}
+    return {"cached_items": cache_size()}
 
 
 if __name__ == "__main__":
