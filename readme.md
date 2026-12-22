@@ -4,7 +4,7 @@ A **semantic cache for fintech queries**, exposed both as a REST API (FastAPI) a
 
 A normal cache only matches identical text. A semantic cache matches **meaning**: "Explain dividends in shares" can reuse the stored answer to "What is a stock dividend?", so the LLM is not called twice.
 
-> **Status:** work in progress (Day 4 of ~23). Core cache, intent guard, evaluation, FastAPI and MCP server are working. Redis storage, Docker, a real LLM call and more tests are next. See the [roadmap](#roadmap).
+> **Status:** work in progress. Semantic cache, intent guard, Redis storage with expiry, real LLM calls (Groq), FastAPI, MCP server and Docker Compose are in place. Tools for live market data are not built yet. See the [roadmap](#roadmap).
 
 ---
 
@@ -31,7 +31,7 @@ compare            cosine similarity with every stored question
 best score ≥ threshold (0.78)?
    │
    ├── yes → HIT : return the stored answer, no LLM call
-   └── no  → MISS: call the LLM, store question + vector + answer
+   └── no  → MISS: call the LLM, store question + vector + answer in Redis
 ```
 
 The same `ask()` function in `semantic_cache/cache.py` serves every caller:
@@ -69,14 +69,19 @@ AI assistant  ──► MCP server (tool)  ────┘
 ├── semantic_cache/
 │   ├── __init__.py
 │   ├── embedder.py          text -> normalized vector
-│   ├── cache.py             cache storage + ask() (HIT / MISS logic)
+│   ├── cache.py             ask() (HIT / MISS logic)
+│   ├── store.py             Redis storage with expiry and hit/miss counters
 │   ├── guard.py             intent guard (opposite-meaning detector)
-│   ├── llm.py               placeholder LLM (to be replaced by a real call)
+│   ├── llm.py               Groq LLM call
 │   └── check.py             one-off setup check for the embedding model
 ├── Tests/
 │   ├── Day1_demo.py         runs sample queries through the cache
 │   ├── evaluate.py          labeled pairs -> precision / recall per threshold
-│   └── mcp_client_test.py   starts the MCP server and calls its tools
+│   ├── mcp_client_test.py   starts the MCP server and calls its tools
+│   ├── check_llm.py         checks the Groq key and model
+│   └── benchmark.py         measures hit and miss response times
+├── Dockerfile
+├── docker-compose.yml       API + Redis
 ├── pyproject.toml           makes `semantic_cache` installable
 ├── requirements.txt
 └── README.md
@@ -106,7 +111,30 @@ On macOS or Linux, activate with `source venv/bin/activate`.
 
 The first run downloads the embedding model (about 90 MB) once.
 
-### Run the API
+### Add your Groq key
+
+Create a `.env` file in the project root. It is ignored by Git.
+
+```
+GROQ_API_KEY=your-key-here
+```
+
+### Run with Docker (API and Redis)
+
+```powershell
+docker compose up --build
+```
+
+Open <http://127.0.0.1:8000/docs>. To test the MCP server inside Docker:
+
+```powershell
+docker compose run --rm api python -m Tests.mcp_client_test
+```
+
+### Run the API without Docker
+
+The cache uses Redis at `redis://localhost:6379/0` (set `REDIS_URL` to change it). If Redis is not reachable, it falls back to memory.
+
 
 ```powershell
 uvicorn app.main:app --reload
@@ -196,56 +224,6 @@ Evaluation on a hand-labeled set of **22 question pairs** (10 same meaning, 12 d
 
 ---
 
-## Progress log
-
-| Day | Date | What was built |
-|---|---|---|
-| 1 | 15-16 Dec | Embeddings + cosine-similarity cache, HIT/MISS logic, threshold tuning, intent guard, labeled evaluation script, first Git commit |
-| 2 | 16 Dec | FastAPI service with `/ask`, `/stats`, `/health`, Pydantic validation, Swagger docs, hit-rate counters |
-| 3 | 17 Dec | MCP server exposing the cache as tools, tested with a Python MCP client |
-| 4 | 17 Dec | In progress: moving the cache to Redis (shared, persistent, with expiry) |
-
----
-
-## Known limitations
-
-- The cache is currently **in memory**, so it is lost on restart and not shared between the API and the MCP server (Redis is the fix, in progress).
-- Similarity is computed by scanning all stored entries, which is fine for small caches only.
-- The LLM is a **stub** returning placeholder text, so cost and latency savings are not measured yet.
-- Cached answers never expire, which is unsuitable for time-sensitive financial data (TTL planned).
-- The intent guard is a hand-written rule list.
-
----
-
-## Roadmap
-
-- [x] Semantic cache core with tunable threshold
-- [x] Intent guard and labeled evaluation
-- [x] FastAPI service with statistics
-- [x] MCP server with tools
-- [ ] Redis storage shared by the API and the MCP server, with TTL
-- [ ] Docker and `docker-compose` (API + MCP server + Redis)
-- [ ] Real LLM call, with latency and cost-saved metrics
-- [ ] Larger independent test set (50+ pairs) and a stronger guard
-- [ ] Optional: Redis vector search instead of scanning in Python
-- [ ] Automated tests (pytest) and CI
-- [ ] Logging, API-key protection, optional deployment
-- [ ] Demo with a real MCP host (for example Claude Desktop)
-
----
-
-## Tech stack
-
-Python, sentence-transformers, NumPy, FastAPI, Uvicorn, Pydantic, MCP Python SDK (`mcp[cli]<2`), Git. Planned: Redis, Docker.
-
-## What I learned so far
-
-- Why a tuned threshold needs measurement (precision vs recall), and why a wrong cache hit costs more than a miss in finance
-- How an embedding turns meaning into numbers, and why normalized vectors make cosine similarity a dot product
-- How an API request flows: routing, validation, handler, response
-- How MCP hosts, clients, servers and tools fit together, and why stdio servers must never print to stdout
-- Package structure, editable installs and why imports depend on where Python is started# fincache-mcp-server
-# MCP-Fincache-Server
 ## Benchmark
 
 23 questions, `openai/gpt-oss-20b` on Groq, one PC, one run.
@@ -256,3 +234,61 @@ Python, sentence-transformers, NumPy, FastAPI, Uvicorn, Pydantic, MCP Python SDK
 | Median response, LLM call | 1433 ms |
 | Paraphrases served from cache | 10 / 10 |
 | False hits on look-alike questions | 0 / 3 (all pairs covered by the intent guard) |
+
+The paraphrases are mostly simple rewordings, so this is an easy test.
+
+---
+
+## Progress log
+
+| Day | Date | What was built |
+|---|---|---|
+| 1 | 15-16 Dec | Embeddings + cosine-similarity cache, HIT/MISS logic, threshold tuning, intent guard, labeled evaluation script, first Git commit |
+| 2 | 16 Dec | FastAPI service with `/ask`, `/stats`, `/health`, Pydantic validation, Swagger docs, hit-rate counters |
+| 3 | 17 Dec | MCP server exposing the cache as tools, tested with a Python MCP client |
+| 4 | 17-21 Dec | Moved the cache to Redis (shared, with expiry) |
+| 5 | 22 Dec | Groq LLM call, benchmark, Docker Compose |
+
+---
+
+## Known limitations
+
+- Similarity is computed by loading and scanning all cached entries, which is fine for small caches only.
+- Cached answers expire after 24 hours (`CACHE_TTL_SECONDS`), which is still too long for time-sensitive data such as prices.
+- LLM errors are not handled by the API or the MCP server.
+- The API has no authentication.
+- The intent guard is a hand-written rule list.
+- There are no tools for stock prices, exchange rates, fundamentals or news yet.
+
+---
+
+## Roadmap
+
+- [x] Semantic cache core with tunable threshold
+- [x] Intent guard and labeled evaluation
+- [x] FastAPI service with statistics
+- [x] MCP server with tools
+- [x] Redis storage shared by the API and the MCP server, with TTL
+- [x] Docker and `docker-compose` (API + Redis; the MCP server runs on demand)
+- [x] Real LLM call with latency benchmark
+- [ ] Cost-saved metrics
+- [ ] Market data tools (stock prices, exchange rates, fundamentals, news)
+- [ ] Larger independent test set (50+ pairs) and a stronger guard
+- [ ] Optional: Redis vector search instead of scanning in Python
+- [ ] Automated tests (pytest) and CI
+- [ ] Logging, API-key protection, optional deployment
+- [ ] Demo with a real MCP host (for example Claude Desktop)
+
+---
+
+## Tech stack
+
+Python, sentence-transformers, NumPy, FastAPI, Uvicorn, Pydantic, MCP Python SDK (`mcp[cli]<2`), Redis, Docker, Groq, Git.
+
+## What I learned so far
+
+- Why a tuned threshold needs measurement (precision vs recall), and why a wrong cache hit costs more than a miss in finance
+- How an embedding turns meaning into numbers, and why normalized vectors make cosine similarity a dot product
+- How an API request flows: routing, validation, handler, response
+- How MCP hosts, clients, servers and tools fit together, and why stdio servers must never print to stdout
+- Package structure, editable installs and why imports depend on where Python is started
