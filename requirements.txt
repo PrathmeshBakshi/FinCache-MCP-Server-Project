@@ -1,6 +1,8 @@
 sentence-transformers
 numpy
-fastapi 
+fastapi
 uvicorn
 mcp[cli]<2
 redis
+groq
+python-dotenv
