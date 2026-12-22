@@ -246,3 +246,13 @@ Python, sentence-transformers, NumPy, FastAPI, Uvicorn, Pydantic, MCP Python SDK
 - How MCP hosts, clients, servers and tools fit together, and why stdio servers must never print to stdout
 - Package structure, editable installs and why imports depend on where Python is started# fincache-mcp-server
 # MCP-Fincache-Server
+## Benchmark
+
+23 questions, `openai/gpt-oss-20b` on Groq, one PC, one run.
+
+| Measure | Result |
+|---|---|
+| Median response, cache hit | 36 ms |
+| Median response, LLM call | 1433 ms |
+| Paraphrases served from cache | 10 / 10 |
+| False hits on look-alike questions | 0 / 3 (all pairs covered by the intent guard) |
