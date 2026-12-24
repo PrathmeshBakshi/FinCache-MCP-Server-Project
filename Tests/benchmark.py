@@ -16,7 +16,11 @@ BASE = [
     "How do I open a savings account?",
     "What is a bond?",
     "What is diversification in investing?",
-    "What is an index fund?",
+    "What is an index fund?"
+    "How do I buy a stock?",
+    "How do I deposit money?",
+    "What is a credit card?",
+    "How do I check my account balance?",
 ]
 
 PARAPHRASES = [
@@ -30,12 +34,17 @@ PARAPHRASES = [
     "What exactly is a bond?",
     "What does diversification mean in investing?",
     "Explain what an index fund is",
+    "Where can I see my balance?",
 ]
 
 TRAPS = [   # look-alikes with a different meaning: these must NOT hit
     "How do I close a savings account?",
     "What is simple interest?",
     "What is a stock split?",
+    "How do I sell a stock?",
+    "How do I withdraw money?",
+    "What is a debit card?",
+    "What is a recurring deposit?",   
 ]
 
 
